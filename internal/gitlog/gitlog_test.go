@@ -235,3 +235,43 @@ func TestTrackedFilesErrorsOutsideGitRepo(t *testing.T) {
 		t.Fatal("expected error outside a git repo")
 	}
 }
+
+// A blobless partial clone has trees and commits but no file contents.
+// ReadHistory must read it offline: rename detection would need the
+// missing blobs and make git fetch them from origin (hours on a big repo).
+func TestReadHistoryWorksInBloblessPartialCloneWithoutFetching(t *testing.T) {
+	src := initTempRepo(t)
+	writeFile(t, filepath.Join(src, "old.txt"), "some content that git can match as a rename\n")
+	run(t, src, "git", "add", ".")
+	run(t, src, "git", "commit", "-m", "add old")
+	run(t, src, "git", "mv", "old.txt", "new.txt")
+	// Change the content too, so only an inexact (content-reading) rename matches.
+	writeFile(t, filepath.Join(src, "new.txt"), "some content that git can match as a rename\nplus one line\n")
+	run(t, src, "git", "add", ".")
+	run(t, src, "git", "commit", "-m", "rename old to new")
+	run(t, src, "git", "config", "uploadpack.allowFilter", "true")
+
+	clone := filepath.Join(t.TempDir(), "clone")
+	run(t, t.TempDir(), "git", "clone", "-q", "--no-checkout", "--filter=blob:none", "file://"+src, clone)
+	t.Setenv("GIT_NO_LAZY_FETCH", "1")
+
+	commits, err := ReadHistory(clone)
+	if err != nil {
+		t.Fatalf("ReadHistory on a partial clone failed: %v", err)
+	}
+	if len(commits) != 4 {
+		t.Fatalf("expected 4 commits, got %d", len(commits))
+	}
+	got := strings.Join(commits[0].ChangedFiles, ",")
+	if !strings.Contains(got, "old.txt") || !strings.Contains(got, "new.txt") {
+		t.Fatalf("rename commit should list old and new paths, got %q", got)
+	}
+
+	files, err := ChangedFilesBetween(clone, commits[1].SHA, commits[0].SHA)
+	if err != nil {
+		t.Fatalf("ChangedFilesBetween on a partial clone failed: %v", err)
+	}
+	if len(files) != 2 {
+		t.Fatalf("expected old and new path, got %v", files)
+	}
+}

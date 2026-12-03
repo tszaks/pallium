@@ -14,7 +14,7 @@ type WorkingTreeFile struct {
 }
 
 func ChangedFilesBetween(repoRoot, baseRef, headRef string) ([]string, error) {
-	cmd := exec.Command("git", "-C", repoRoot, "diff", "--name-only", "-z", baseRef, headRef)
+	cmd := exec.Command("git", "-C", repoRoot, "diff", "--no-renames", "--name-only", "-z", baseRef, headRef)
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, wrapGitError("failed to diff changed files", err)
