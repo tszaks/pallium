@@ -112,6 +112,10 @@ func ReadHistory(repoRoot string) ([]Commit, error) {
 		"core.quotepath=false",
 		"log",
 		"--date=iso-strict",
+		// --no-renames: rename detection needs file contents. In a partial
+		// (blobless) clone git fetches them one batch at a time from origin,
+		// which takes hours on a large repo. File lists need only tree data.
+		"--no-renames",
 		"--name-only",
 		"--pretty=format:"+commitDelimiter+"%H"+fieldDelimiter+"%an"+fieldDelimiter+"%ae"+fieldDelimiter+"%ad"+fieldDelimiter+"%s"+fieldDelimiter+"%b"+filesDelimiter,
 	)
